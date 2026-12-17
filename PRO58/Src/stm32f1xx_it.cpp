@@ -38,6 +38,7 @@
 /* USER CODE BEGIN 0 */
 #include "i2c.h"
 #include "OSD.h"
+#include "receiver.h"
 /* USER CODE END 0 */
 
 /* External variables --------------------------------------------------------*/
@@ -326,6 +327,10 @@ void EXTI9_5_IRQHandler(void)
 void EXTI15_10_IRQHandler(void)
 {
     __HAL_GPIO_EXTI_CLEAR_IT(OSD_VSYNC_PIN);
+#ifdef DIVERSITY_SYNC_SWITCH
+    // First, so a pending diversity switch lands right at the vertical sync.
+    Receiver::onVsync();
+#endif
     OSD::vsync_callback();
 }
 #endif

@@ -66,7 +66,12 @@ struct EepromSettings {
 #else
     void init();
 #endif
+    // Resets all values to defaults and saves them.
     void initDefaults();
+    // Resets all values to defaults without saving.
+    void setDefaults();
+    // Replaces out-of-range values loaded from EEPROM with defaults.
+    void validate();
     void getCallSign(char *sign);
     void setCallSign(char *sign);
     uint8_t cmpCallSign(char *sign);

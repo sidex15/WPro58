@@ -9,7 +9,8 @@
 using Ui::display;
 
 void StateMachine::SearchStateHandler::drawScanBar() {
-    uint8_t scanWidth = orderedChanelIndex * SCANBAR_W / CHANNELS_SIZE;
+    // While auto searching, the bar shows the progress of the sweep.
+    uint8_t scanWidth = (scanning ? scanCount : orderedChanelIndex) * SCANBAR_W / CHANNELS_SIZE;
 
     display.fillRect(
         SCANBAR_X,

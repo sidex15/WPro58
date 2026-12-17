@@ -94,6 +94,22 @@ class Eeprom24C01_02
         initialize(I2C_HandleTypeDef *i2c_handle);
 
         /******************************************************************//**
+         * \brief Read `length` bytes starting at `address` in one sequential
+         * read. Returns false if the EEPROM did not answer.
+         **********************************************************************/
+        bool
+        read(uint8_t address, uint8_t* p_data, uint16_t length);
+
+        /******************************************************************//**
+         * \brief Store `length` bytes at `address`, writing only the 8-byte
+         * pages whose content differs from `p_data`. Each page is one I2C
+         * transaction, and the end of the write cycle is detected by polling
+         * the EEPROM instead of waiting a fixed time.
+         **********************************************************************/
+        void
+        update(uint8_t address, const uint8_t* p_data, uint16_t length);
+
+        /******************************************************************//**
          * \fn void writeByte(
          * uint8_t address,
          * uint8_t data)

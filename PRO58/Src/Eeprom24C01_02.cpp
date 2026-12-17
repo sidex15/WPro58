@@ -29,9 +29,17 @@
  ******************************************************************************/
 
 
+#include <string.h>
+
 #include "Eeprom24C01_02.h"
 
 #define BUFFER_LENGTH 32
+
+// I2C timeout of one transfer, in ms.
+#define EEPROM__I2C_TIMEOUT_MS            20
+
+// Longest write cycle (tWR) of a 24C01/24C02 is 5 ms; this leaves a margin.
+#define EEPROM__WRITE_CYCLE_TIMEOUT_MS    10
 
 
 /******************************************************************************
@@ -91,6 +99,59 @@ void
 Eeprom24C01_02::initialize(I2C_HandleTypeDef *i2c_handle)
 {
 	i2c_handler = i2c_handle; //save handler
+}
+
+bool
+Eeprom24C01_02::read(uint8_t address, uint8_t* p_data, uint16_t length)
+{
+    uint16_t devAddress = m_deviceAddress << 1;
+
+    if (HAL_I2C_Mem_Read(i2c_handler, devAddress, address, 1, p_data, length,
+            EEPROM__I2C_TIMEOUT_MS) == HAL_OK)
+        return true;
+
+    I2C_Reset(i2c_handler, MX_I2C2_Init);
+    return HAL_I2C_Mem_Read(i2c_handler, devAddress, address, 1, p_data, length,
+            EEPROM__I2C_TIMEOUT_MS) == HAL_OK;
+}
+
+void
+Eeprom24C01_02::update(uint8_t address, const uint8_t* p_data, uint16_t length)
+{
+    uint16_t devAddress = m_deviceAddress << 1;
+    uint8_t stored[EEPROM__PAGE_SIZE];
+
+    while (length > 0)
+    {
+        // A page write must not cross a page boundary (the address wraps
+        // inside the page), so split the data at page boundaries.
+        uint8_t chunk = EEPROM__PAGE_SIZE - (address % EEPROM__PAGE_SIZE);
+        if (chunk > length)
+            chunk = length;
+
+        if (!read(address, stored, chunk) || memcmp(stored, p_data, chunk) != 0)
+        {
+            if (HAL_I2C_Mem_Write(i2c_handler, devAddress, address, 1,
+                    (uint8_t*) p_data, chunk, EEPROM__I2C_TIMEOUT_MS) != HAL_OK)
+            {
+                I2C_Reset(i2c_handler, MX_I2C2_Init);
+                HAL_I2C_Mem_Write(i2c_handler, devAddress, address, 1,
+                        (uint8_t*) p_data, chunk, EEPROM__I2C_TIMEOUT_MS);
+            }
+
+            // The EEPROM does not acknowledge its address until the write
+            // cycle is over.
+            uint32_t start = HAL_GetTick();
+            while (HAL_I2C_IsDeviceReady(i2c_handler, devAddress, 1, 2) != HAL_OK
+                    && HAL_GetTick() - start < EEPROM__WRITE_CYCLE_TIMEOUT_MS)
+            {
+            }
+        }
+
+        address += chunk;
+        p_data += chunk;
+        length -= chunk;
+    }
 }
 
 /**************************************************************************//**

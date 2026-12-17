@@ -68,7 +68,7 @@ namespace OSD {
     void printBar(uint8_t x, uint8_t y);
     void enableLCD(uint8_t enabled);
     void testScreen(void);
-    size_t printNumber(uint8_t x, uint8_t y, unsigned long long n, uint8_t base);
+    size_t printNumber(uint8_t x, uint8_t y, uint32_t n, uint8_t base);
     void update();
 
 }

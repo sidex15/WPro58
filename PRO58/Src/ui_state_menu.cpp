@@ -22,6 +22,9 @@ void StateMenuHelper::addItem(
     const MenuIcon icon,
     const MenuHandler handler
 ) {
+    if (this->activeItems >= STATE_MENU_ITEMS_MAX)
+        return;
+
     this->menuItems[this->activeItems].icon = icon;
     this->menuItems[this->activeItems].handler = handler;
 

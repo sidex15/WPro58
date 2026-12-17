@@ -31,9 +31,6 @@ by PioDabro for WPro58 firmware.
 #include "settings_eeprom.h"
 #include "OSD.h"
 
-#pragma GCC push_options
-#pragma GCC optimize ("O0")
-
 #ifndef I2C_WAIT_READY
 #define I2C_WAIT_READY while(HAL_I2C_GetState(i2c_handler)!=HAL_I2C_STATE_READY){} //wait for I2C free.
 #endif
@@ -42,9 +39,18 @@ by PioDabro for WPro58 firmware.
 #define swap(a, b) { int16_t t = a; a = b; b = t; }
 #endif
 
-// the memory buffer for the LCD
+// The memory buffer for the LCD. Ui::setup() clears it before anything is
+// shown, so it needs no initial value stored in flash.
+uint8_t buffer[SSD1306_LCDHEIGHT * SSD1306_LCDWIDTH / 8];
 
-uint8_t buffer[SSD1306_LCDHEIGHT * SSD1306_LCDWIDTH / 8] = {
+// Copy of buffer sent to the display by DMA, so that drawing into buffer can
+// go on while a frame is being sent.
+static uint8_t txBuffer[SSD1306_LCDHEIGHT * SSD1306_LCDWIDTH / 8];
+
+// Adafruit splash screen, kept as the license above requires. It is not
+// used, so the linker leaves it out of the firmware.
+__attribute__((unused))
+static const uint8_t adafruitSplash[SSD1306_LCDHEIGHT * SSD1306_LCDWIDTH / 8] = {
 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -296,15 +302,42 @@ void SSD1306::invertDisplay(uint8_t i) {
   }
 }
 
-void SSD1306::ssd1306_command(uint8_t c) {
-    uint8_t control = 0x00;   // Co = 0, D/C = 0
+// A full frame takes about 23 ms at 400 kHz. A transfer running longer than
+// this is stuck, and the bus gets reset.
+#define I2C_FRAME_TIMEOUT_MS 50
 
-    while (HAL_I2C_GetState(i2c_handler) != HAL_I2C_STATE_READY);
-    HAL_StatusTypeDef ret = HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, &c, 1, 10);
-    if(ret != HAL_OK){
-        	I2C_Reset(i2c_handler, MX_I2C1_Init);
-    	    HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, &c, 1, 10);
+// Resets a stuck I2C bus, and the DMA transfer that may be pending on it.
+static void resetBus(I2C_HandleTypeDef *hi2c) {
+    if (hi2c->hdmatx != NULL)
+        HAL_DMA_Abort(hi2c->hdmatx);
+    I2C_Reset(hi2c, hi2c->Instance == I2C2 ? MX_I2C2_Init : MX_I2C1_Init);
+}
+
+// Waits for the end of the transfer in progress, at most I2C_FRAME_TIMEOUT_MS.
+static void waitReady(I2C_HandleTypeDef *hi2c) {
+    uint32_t start = HAL_GetTick();
+    while (HAL_I2C_GetState(hi2c) != HAL_I2C_STATE_READY) {
+        if (HAL_GetTick() - start > I2C_FRAME_TIMEOUT_MS) {
+            resetBus(hi2c);
+            return;
+        }
     }
+}
+
+// Sends several command bytes in one I2C transaction.
+bool SSD1306::ssd1306_commands(const uint8_t *c, uint8_t count) {
+    const uint8_t control = 0x00;   // Co = 0, D/C = 0: all bytes are commands
+
+    waitReady(i2c_handler);
+    if (HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, (uint8_t*) c, count, 10) == HAL_OK)
+        return true;
+
+    resetBus(i2c_handler);
+    return HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, (uint8_t*) c, count, 10) == HAL_OK;
+}
+
+void SSD1306::ssd1306_command(uint8_t c) {
+    ssd1306_commands(&c, 1);
 }
 
 // startscrollright
@@ -403,31 +436,24 @@ void SSD1306::ssd1306_data(uint8_t c) {
 
 	HAL_StatusTypeDef ret = HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, &c, 1, 10);
     if(ret != HAL_OK){
-  	  I2C_Reset(i2c_handler, MX_I2C1_Init);
+  	  resetBus(i2c_handler);
   	  HAL_I2C_Mem_Write(i2c_handler, _i2caddr, control, 1, &c, 1, 10);
     }
 }
 
+// Starts sending the frame and returns without waiting for the transfer to
+// end, so the main loop keeps running. Returns false if the previous frame is
+// still being sent: the caller tries again later.
 bool SSD1306::display(void) {
-  ssd1306_command(SSD1306_COLUMNADDR);
-  ssd1306_command(0);   // Column start address (0 = reset)
-  ssd1306_command(SSD1306_LCDWIDTH-1); // Column end address (127 = reset)
+    static uint32_t transferStart = 0;
 
-  ssd1306_command(SSD1306_PAGEADDR);
-  ssd1306_command(0); // Page start address (0 = reset)
-  #if SSD1306_LCDHEIGHT == 64
-    ssd1306_command(7); // Page end address
-  #endif
-  #if SSD1306_LCDHEIGHT == 32
-    ssd1306_command(3); // Page end address
-  #endif
-  #if SSD1306_LCDHEIGHT == 16
-    ssd1306_command(1); // Page end address
-  #endif
+    if (HAL_I2C_GetState(i2c_handler) != HAL_I2C_STATE_READY) {
+        if (HAL_GetTick() - transferStart <= I2C_FRAME_TIMEOUT_MS)
+            return false;
+        resetBus(i2c_handler);
+    }
 
-    while (HAL_I2C_GetState(i2c_handler) != HAL_I2C_STATE_READY) asm("NOP");
 #ifdef USE_OSD
-
     static uint8_t noLCD = false;
     if(noLCD) {
         OSD::copyBuffer();
@@ -445,17 +471,28 @@ bool SSD1306::display(void) {
             return true;
         }
     }
-#else
-    while (HAL_I2C_IsDeviceReady(i2c_handler, _i2caddr, 5, 100) != HAL_OK) asm("NOP");
 #endif
-    //Buffer can't be modified while data is sent using DMA otherwise there will be tearing on the screen...
-    HAL_I2C_Mem_Write_DMA(i2c_handler, _i2caddr, 0x40, I2C_MEMADD_SIZE_8BIT, buffer, sizeof(buffer));
+
+    static const uint8_t setWindow[] = {
+        SSD1306_COLUMNADDR, 0, SSD1306_LCDWIDTH - 1,      // all columns
+        SSD1306_PAGEADDR, 0, (SSD1306_LCDHEIGHT / 8) - 1  // all pages
+    };
+    if (!ssd1306_commands(setWindow, sizeof(setWindow))) {
+        // The display does not answer: drop this frame.
+#ifdef USE_OSD
+        OSD::copyBuffer();
+#endif
+        return true;
+    }
+
+    memcpy(txBuffer, buffer, sizeof(txBuffer));
+    if (HAL_I2C_Mem_Write_DMA(i2c_handler, _i2caddr, 0x40, I2C_MEMADD_SIZE_8BIT,
+            txBuffer, sizeof(txBuffer)) == HAL_OK)
+        transferStart = HAL_GetTick();
+
 #ifdef USE_OSD
     OSD::copyBuffer();
 #endif
-    //This could be removed but remember that buffer can't be modified
-    while (HAL_I2C_GetState(i2c_handler) != HAL_I2C_STATE_READY) asm("NOP");
-
 	return true;
 }
 
@@ -681,4 +718,3 @@ void SSD1306::drawFastVLineInternal(int16_t x, int16_t __y, int16_t __h, uint16_
   }
 }
 
-#pragma GCC pop_options

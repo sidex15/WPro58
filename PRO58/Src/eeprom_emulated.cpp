@@ -7,6 +7,14 @@
 /* Includes ------------------------------------------------------------------*/
 #include "eeprom_emulated.h"
 
+// Only builds that keep their settings in flash (no external EEPROM) use this.
+#ifndef USE_EXTERNAL_EEPROM
+
+// Tells the linker script where the settings pages start, so the link fails
+// if the program grows into them (saving settings would then erase code).
+__asm__(".global __eeprom_emul_start\n.set __eeprom_emul_start, 0x0800F000");
+static_assert(EEPROM_START_ADDRESS == 0x0800F000U, "Update __eeprom_emul_start above");
+
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
 /* Private macro -------------------------------------------------------------*/
@@ -578,3 +586,5 @@ static uint16_t EE_ErasePage(uint32_t PageAddress) {
 }
 
 #pragma GCC pop_options
+
+#endif // USE_EXTERNAL_EEPROM

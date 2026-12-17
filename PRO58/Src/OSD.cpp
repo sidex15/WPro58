@@ -782,8 +782,8 @@ namespace OSD {
         }
     }
 
-    size_t printNumber(uint8_t x, uint8_t y, unsigned long long n, uint8_t base) {
-        unsigned char buf[8 * sizeof(long long)];
+    size_t printNumber(uint8_t x, uint8_t y, uint32_t n, uint8_t base) {
+        unsigned char buf[8 * sizeof(uint32_t)];
         unsigned long i = 0;
         uint16_t pos = x + y * OSD_COLUMNS;
 

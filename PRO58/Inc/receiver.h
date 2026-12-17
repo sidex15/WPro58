@@ -9,7 +9,17 @@
 #define RECEIVER_LAST_DELAY 50
 #define RECEIVER_LAST_DATA_SIZE 24
 
+// With a sync separator (OSD hardware), normal diversity switches wait for the
+// vertical sync so they happen outside the visible picture.
+#if defined(USE_DIVERSITY) && defined(USE_OSD) && defined(OSD_VSYNC_PIN)
+    #define DIVERSITY_SYNC_SWITCH
+#endif
 
+
+// RSSI is sampled by the ADC through DMA. The DMA interrupt averages
+// RSSI_OVERSAMPLE samples per receiver into one block (about every 0.7 ms),
+// smooths the blocks and makes the diversity decision, so switching does not
+// depend on how busy the main loop is.
 namespace Receiver {
     enum class ReceiverId : uint8_t {
         A
@@ -28,9 +38,12 @@ namespace Receiver {
     #endif
 
 
-    extern ReceiverId activeReceiver;
+    // Changed by the diversity interrupt.
+    extern volatile ReceiverId activeReceiver;
     extern uint8_t activeChannel;
 
+    // Values below are copied from the interrupt by update(), once per main
+    // loop: percent of the calibrated range, and filtered raw ADC value.
     extern uint8_t rssiA;
     extern uint16_t rssiARaw;
     extern uint8_t rssiALast[RECEIVER_LAST_DATA_SIZE];
@@ -42,18 +55,21 @@ namespace Receiver {
 
     void setChannel(uint8_t channel, bool store = false);
     void setBandChannel(uint8_t channel, bool store = false);
-    void updateRssi();
-    void setActiveReceiver(ReceiverId receiver = ReceiverId::A);
     #ifdef USE_DIVERSITY
         void setDiversityMode(DiversityMode mode);
-        void switchDiversity();
     #endif
 
+    // True when the RSSI values copied by the last update() were measured
+    // after the receivers settled on the current channel.
     bool isRssiStable();
-
 
     void setup(ADC_HandleTypeDef *adc_handle);
     void update();
+
+    #ifdef DIVERSITY_SYNC_SWITCH
+        // Called from the VSYNC interrupt.
+        void onVsync();
+    #endif
 }
 
 

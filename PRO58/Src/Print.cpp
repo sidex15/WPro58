@@ -65,7 +65,7 @@ size_t Print::write(const void *buffer, uint32_t size) {
 }
 
 size_t Print::print(uint8_t b, int base) {
-    return print((uint64_t)b, base);
+    return print((unsigned long)b, base);
 }
 
 size_t Print::print(char c) {
@@ -77,19 +77,31 @@ size_t Print::print(const char str[]) {
 }
 
 size_t Print::print(int n, int base) {
-    return print((long long)n, base);
+    return print((long)n, base);
 }
 
 size_t Print::print(unsigned int n, int base) {
-    return print((unsigned long long)n, base);
+    return print((unsigned long)n, base);
 }
 
+// Values up to 32 bits use 32-bit division: 64-bit division pulls a large
+// helper from libgcc.
 size_t Print::print(long n, int base) {
-    return print((long long)n, base);
+    if (base == BYTE) {
+        return write((uint8_t)n);
+    }
+    if (n < 0) {
+        print('-');
+        return printNumber(0UL - (unsigned long)n, base);
+    }
+    return printNumber((unsigned long)n, base);
 }
 
 size_t Print::print(unsigned long n, int base) {
-    return print((unsigned long long)n, base);
+    if (base == BYTE) {
+        return write((uint8_t)n);
+    }
+    return printNumber(n, base);
 }
 
 size_t Print::print(long long n, int base) {
@@ -101,7 +113,7 @@ size_t Print::print(long long n, int base) {
         print('-');
         n = -n;
     }
-    return printNumber(n, base);
+    return printNumber((unsigned long long)n, base);
 }
 
 size_t Print::print(unsigned long long n, int base) {
@@ -156,13 +168,13 @@ size_t Print::println(unsigned int n, int base) {
 }
 
 size_t Print::println(long n, int base) {
-    size_t s = print((long long)n, base);
+    size_t s = print(n, base);
     s += println();
 	return s;
 }
 
 size_t Print::println(unsigned long n, int base) {
-    size_t s = print((unsigned long long)n, base);
+    size_t s = print(n, base);
     s += println();
 	return s;
 }
@@ -207,6 +219,28 @@ FILE *__restrict __stream;
 /*
  * Private methods
  */
+
+size_t Print::printNumber(unsigned long n, uint8_t base) {
+    unsigned char buf[CHAR_BIT * sizeof(long)];
+    unsigned long i = 0;
+    size_t s = 0;
+    if (n == 0) {
+        print('0');
+        return 1;
+    }
+
+    while (n > 0) {
+        buf[i++] = n % base;
+        n /= base;
+    }
+
+    for (; i > 0; i--) {
+        s += print((char)(buf[i - 1] < 10 ?
+                     '0' + buf[i - 1] :
+                     'A' + buf[i - 1] - 10));
+    }
+    return s;
+}
 
 size_t Print::printNumber(unsigned long long n, uint8_t base) {
     unsigned char buf[CHAR_BIT * sizeof(long long)];

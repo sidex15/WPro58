@@ -90,6 +90,25 @@ static void globalMenuButtonHandler(Button button,
 
 /* USER CODE BEGIN 0 */
 
+// Resets the MCU if the main loop stops running for this long (ms). The
+// receivers keep their channel during the reset.
+#define WATCHDOG_TIMEOUT_MS 3000
+
+static void startWatchdog() {
+	// Keep the watchdog stopped while a debugger halts the CPU.
+	DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;
+
+	IWDG->KR = 0x5555;	// unlock PR and RLR
+	IWDG->PR = 4;		// LSI (about 40 kHz) / 64 = 625 Hz
+	IWDG->RLR = WATCHDOG_TIMEOUT_MS * 625 / 1000;
+	IWDG->KR = 0xAAAA;	// reload
+	IWDG->KR = 0xCCCC;	// start
+}
+
+static inline void feedWatchdog() {
+	IWDG->KR = 0xAAAA;
+}
+
 /* USER CODE END 0 */
 
 int main(void) {
@@ -104,7 +123,9 @@ int main(void) {
 	HAL_Init();
 
 	/* USER CODE BEGIN Init */
-
+	// After a watchdog reset, come back as fast as possible.
+	bool watchdogReset = __HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST);
+	__HAL_RCC_CLEAR_RESET_FLAGS();
 	/* USER CODE END Init */
 
 	/* Configure the system clock */
@@ -153,6 +174,12 @@ int main(void) {
 	EepromSettings.load();
 #endif
 
+	// Tune the receivers and start RSSI sampling and diversity before the
+	// slow parts below (OSD init, logo, welcome melody), so video comes up
+	// early. The search screen tunes again when it starts.
+	Receiver::setup(&hadc1);
+	Receiver::setChannel(EepromSettings.startChannel);
+
 #ifdef USE_OSD
     MX_TIM1_Init();
     spi_init();
@@ -172,14 +199,12 @@ int main(void) {
 
 #ifdef USE_BUZZER
 	Beeper::init();
-	Beeper::welcome();
+	if (!watchdogReset)
+		Beeper::welcome();
 #else
-	HAL_Delay(1000);
+	if (!watchdogReset)
+		HAL_Delay(1000);
 #endif
-
-	HAL_Delay(100); //Delay 1000ms to allow RX5808 startup.
-	Receiver::setup(&hadc1);
-	Receiver::setChannel(EepromSettings.startChannel);
 
 #ifdef USE_FS_PINS
 	FatSharkPins::init();
@@ -190,16 +215,17 @@ int main(void) {
 
 	StateMachine::setup();
 
-	Receiver::setActiveReceiver(Receiver::ReceiverId::A);
-
 	Buttons::registerChangeFunc(globalMenuButtonHandler);
 	// Switch to initial state.
 	StateMachine::switchState(StateMachine::State::SEARCH);
+
+	startWatchdog();
 	/* USER CODE END 2 */
 
 	/* Infinite loop */
 	/* USER CODE BEGIN WHILE */
 	while (1) {
+		feedWatchdog();
 #ifdef USE_BUZZER
 		Beeper::update();
 #endif

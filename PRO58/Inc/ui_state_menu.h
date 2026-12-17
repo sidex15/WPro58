@@ -6,7 +6,8 @@
 #include "ui.h"
 
 
-#define MENU_ITEMS_MAX 4
+// Own name: ui_menu.h has MENU_ITEMS_MAX for the main menu
+#define STATE_MENU_ITEMS_MAX 4
 
 
 namespace Ui {
@@ -33,7 +34,7 @@ namespace Ui {
 
 
         private:
-            StateMenuItem menuItems[MENU_ITEMS_MAX];
+            StateMenuItem menuItems[STATE_MENU_ITEMS_MAX];
 
             void *state = nullptr;
             int activeItems = 0;

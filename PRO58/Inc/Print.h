@@ -77,6 +77,7 @@ public:
 
 private:
 	int write_error;
+    size_t printNumber(unsigned long, uint8_t);
     size_t printNumber(unsigned long long, uint8_t);
     size_t printFloat(double, uint8_t);
 };

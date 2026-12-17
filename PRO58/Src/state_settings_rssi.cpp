@@ -14,14 +14,41 @@
 #include "ui.h"
 //#include "pstr_helper.h"
 
-#define ADC_MAX 4095
-#define PROBES_PER_CHANNEL 2
+#define ADC_MAX RSSI_ADC_MAX
 
 void StateMachine::SettingsRssiStateHandler::onEnter() {
     internalState = InternalState::WAIT_FOR_LOW;
+    saved = false;
+    oldAMin = EepromSettings.rssiAMin;
+    oldAMax = EepromSettings.rssiAMax;
+#ifdef USE_DIVERSITY
+    oldBMin = EepromSettings.rssiBMin;
+    oldBMax = EepromSettings.rssiBMax;
+#endif
 #ifdef USE_OSD
     OSD::setSyncMode(OSD::syncModes::internal);
 #endif
+}
+
+void StateMachine::SettingsRssiStateHandler::onExit() {
+    // Leaving before saving (or after a failed calibration) must not keep
+    // half-calibrated values: a later save would store them.
+    if (!saved) {
+        EepromSettings.rssiAMin = oldAMin;
+        EepromSettings.rssiAMax = oldAMax;
+#ifdef USE_DIVERSITY
+        EepromSettings.rssiBMin = oldBMin;
+        EepromSettings.rssiBMax = oldBMax;
+#endif
+    }
+}
+
+bool StateMachine::SettingsRssiStateHandler::isResultOk() {
+    bool ok = EepromSettings.rssiAMax >= EepromSettings.rssiAMin + RSSI_CAL_MIN_SPAN;
+#ifdef USE_DIVERSITY
+    ok = ok && EepromSettings.rssiBMax >= EepromSettings.rssiBMin + RSSI_CAL_MIN_SPAN;
+#endif
+    return ok;
 }
 
 void StateMachine::SettingsRssiStateHandler::onUpdate() {
@@ -36,8 +63,10 @@ void StateMachine::SettingsRssiStateHandler::onUpdate() {
             }
 
 			#ifdef USE_DIVERSITY
-                if (Receiver::rssiBRaw < EepromSettings.rssiBMin)
+                if (Receiver::rssiBRaw < EepromSettings.rssiBMin){
                     EepromSettings.rssiBMin = Receiver::rssiBRaw;
+                    Ui::needUpdate();
+                }
 			#endif
         break;
 
@@ -48,10 +77,15 @@ void StateMachine::SettingsRssiStateHandler::onUpdate() {
             }
 
             #ifdef USE_DIVERSITY
-                if (Receiver::rssiBRaw > EepromSettings.rssiBMax)
+                if (Receiver::rssiBRaw > EepromSettings.rssiBMax){
                     EepromSettings.rssiBMax = Receiver::rssiBRaw;
+                    Ui::needUpdate();
+                }
             #endif
         break;
+
+        default:
+            return;
     }
 
     Receiver::setChannel((Receiver::activeChannel + 1) % CHANNELS_SIZE);
@@ -67,6 +101,10 @@ void StateMachine::SettingsRssiStateHandler::onUpdate() {
 
                 case InternalState::SCANNING_HIGH:
                     internalState = InternalState::DONE;
+                    resultOk = isResultOk();
+                break;
+
+                default:
                 break;
             }
 
@@ -106,8 +144,15 @@ void StateMachine::SettingsRssiStateHandler::onButtonChange(
         break;
 
         case InternalState::DONE:
-            EepromSettings.save();
+            // A failed calibration is dropped: onExit() restores the old one.
+            if (resultOk) {
+                saved = true;
+                EepromSettings.save();
+            }
             StateMachine::switchState(StateMachine::State::SETTINGS);
+        return;
+
+        default:
         break;
     }
 
@@ -170,7 +215,7 @@ void StateMachine::SettingsRssiStateHandler::onUpdateDraw() {
         case InternalState::DONE:
             Ui::display.setTextSize(1);
             Ui::display.setCursor(0, 0);
-            Ui::display.print(("All done!"));
+            Ui::display.print(resultOk ? "All done!" : "Calibration failed!");
 
             Ui::display.setCursor(0, CHAR_HEIGHT * 2);
             Ui::display.print(("Min: "));
@@ -194,7 +239,7 @@ void StateMachine::SettingsRssiStateHandler::onUpdateDraw() {
             #endif
 
             Ui::display.setCursor(0, SCREEN_HEIGHT - CHAR_HEIGHT - 1);
-            Ui::display.print(("Press MODE to save."));
+            Ui::display.print(resultOk ? "Press MODE to save." : "MODE: keep old values");
         break;
     }
 

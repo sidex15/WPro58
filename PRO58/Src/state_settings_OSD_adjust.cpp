@@ -14,6 +14,8 @@
 
 #include "ui.h"
 
+#ifdef USE_OSD
+
 void StateMachine::SettingsOSDAdjustStateHandler::onEnter() {
 	//EepromSettings.getCallSign(callsign);
     firstLine = EepromSettings.OSDFirstLine;
@@ -125,3 +127,5 @@ void StateMachine::SettingsOSDAdjustStateHandler::onUpdateDraw() {
 
     Ui::needDisplay();
 }
+
+#endif

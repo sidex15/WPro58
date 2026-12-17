@@ -22,8 +22,6 @@ by PioDabro for WPro58 firmware.
 #include <Adafruit_GFX_AS.h>
 #include "stm32f1xx_hal.h"
 
-#pragma GCC push_options
-#pragma GCC optimize ("O0")
 
 #define BLACK 0
 #define WHITE 1
@@ -124,6 +122,7 @@ class SSD1306 : public Adafruit_GFX {
 
   void begin(I2C_HandleTypeDef *i2c_handle, int8_t RST, uint8_t switchvcc = SSD1306_SWITCHCAPVCC, uint8_t i2caddr = SSD1306_I2C_ADDRESS, bool reset=true);
   void ssd1306_command(uint8_t c);
+  bool ssd1306_commands(const uint8_t *c, uint8_t count);
   void ssd1306_data(uint8_t c);
 
   void clearDisplay(void);
@@ -156,4 +155,3 @@ volatile uint32_t *mosiport, *clkport, *csport, *dcport;
 
 };
 
-#pragma GCC pop_options

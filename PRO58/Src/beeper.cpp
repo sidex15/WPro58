@@ -38,9 +38,10 @@ namespace Beeper
 		}
 	}
 
-	void beepFreq(uint16_t time, float freq){
+	// freq in Hz. Integer maths: float would pull the soft-float library.
+	void beepFreq(uint16_t time, uint16_t freq){
 		beeping = true;
-		uint32_t psc = 720000 / freq;
+		uint32_t psc = 720000UL / freq;
 		TIM4->PSC = psc;
 		TIM4->CCR3 = 50;
 		beeperTimer.setDelay(time);
@@ -59,31 +60,31 @@ namespace Beeper
 	}
 
 	void beepC(uint16_t time){
-		beepFreq(time, 523.251136);
+		beepFreq(time, 523);
 	}
 
 	void beepD(uint16_t time){
-		beepFreq(time, 587.329542);
+		beepFreq(time, 587);
 	}
 
 	void beepE(uint16_t time){
-		beepFreq(time, 659.255121);
+		beepFreq(time, 659);
 	}
 
 	void beepF(uint16_t time){
-		beepFreq(time, 698.456470);
+		beepFreq(time, 698);
 	}
 
 	void beepG(uint16_t time){
-		beepFreq(time, 783.990880);
+		beepFreq(time, 784);
 	}
 
 	void beepA(uint16_t time){
-		beepFreq(time, 880.000009);
+		beepFreq(time, 880);
 	}
 
 	void beepH(uint16_t time){
-		beepFreq(time, 987.766613);
+		beepFreq(time, 988);
 	}
 
 	void update(){

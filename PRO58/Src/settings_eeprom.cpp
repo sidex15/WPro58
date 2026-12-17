@@ -3,10 +3,12 @@
 #include "settings.h"
 #include "settings_internal.h"
 #include "settings_eeprom.h"
+#include "channels.h"
 
 #ifdef USE_EXTERNAL_EEPROM
 #include "Eeprom24C01_02.h"
 #include "eeprom_external.h"
+static_assert(sizeof(EepromSettings) <= E2END + 1, "Settings do not fit in the EEPROM");
 #else
 #include "eeprom_emulated.h"
 //This is needed to determine how much variable 16-bit elements are stored to flash.
@@ -46,13 +48,28 @@ void EepromSettings::update() {
 }
 
 void EepromSettings::load() {
+#ifdef USE_EXTERNAL_EEPROM
+	if (!eep.read(0, (uint8_t*) this, sizeof(*this))) {
+		// The EEPROM does not answer: run on defaults but do not overwrite
+		// what it holds, it may answer again after the next power up.
+		this->setDefaults();
+		return;
+	}
+#else
 	EEPROM.get(0, *this);
+#endif
 	if (this->magic != EEPROM_MAGIC)
 		this->initDefaults();
+	else
+		this->validate();
 }
 
 void EepromSettings::save() {
+#ifdef USE_EXTERNAL_EEPROM
+	eep.update(0, (const uint8_t*) this, sizeof(*this));
+#else
 	EEPROM.put(0, *this);
+#endif
 }
 
 void EepromSettings::markDirty() {
@@ -61,6 +78,11 @@ void EepromSettings::markDirty() {
 }
 
 void EepromSettings::initDefaults() {
+	this->setDefaults();
+	this->save();
+}
+
+void EepromSettings::setDefaults() {
 	magic = EEPROM_MAGIC;
 	startChannel = 0;
 	beepEnabled = true;
@@ -104,13 +126,71 @@ void EepromSettings::initDefaults() {
 	memcpy(callsign, sign, CALLSIGN_LEN);
 
 	memcpy(favouriteChannels, EepromDefaults.favouriteChannels, 8);
-	//memcpy(this, &EepromDefaults, sizeof(EepromDefaults));
-	this->save();
 }
 
+static inline uint8_t toBool(uint8_t value) {
+	return value ? 1 : 0;
+}
+
+static bool isRssiRangeValid(uint16_t min, uint16_t max) {
+	return min < max && max <= RSSI_ADC_MAX;
+}
+
+void EepromSettings::validate() {
+	if (startChannel >= CHANNELS_SIZE)
+		startChannel = EepromDefaults.startChannel;
+
+	beepEnabled = toBool(beepEnabled);
+	screensaverEnabled = toBool(screensaverEnabled);
+	screenFlip = toBool(screenFlip);
+	FSPinsMode = toBool(FSPinsMode);
+	searchManual = toBool(searchManual);
+
+	if (!isRssiRangeValid(rssiAMin, rssiAMax)) {
+		rssiAMin = RSSI_MIN_VAL;
+		rssiAMax = RSSI_MAX_VAL;
+	}
+
+#ifdef USE_DIVERSITY
+	if (diversityMode != Receiver::DiversityMode::AUTO
+			&& diversityMode != Receiver::DiversityMode::FORCE_A
+			&& diversityMode != Receiver::DiversityMode::FORCE_B)
+		diversityMode = Receiver::DiversityMode::AUTO;
+
+	if (!isRssiRangeValid(rssiBMin, rssiBMax)) {
+		rssiBMin = RSSI_MIN_VAL;
+		rssiBMax = RSSI_MAX_VAL;
+	}
+#endif
+
+	for (uint8_t i = 0; i < CALLSIGN_LEN; i++) {
+		if (callsign[i] != 0 && (callsign[i] < ' ' || callsign[i] > '~'))
+			callsign[i] = ' ';
+	}
+
+	for (uint8_t i = 0; i < 8; i++) {
+		if (favouriteChannels[i] >= CHANNELS_SIZE)
+			favouriteChannels[i] = EepromDefaults.favouriteChannels[i];
+	}
+
+#ifdef USE_OSD
+	OSDEnabled = toBool(OSDEnabled);
+	OSDShowRssi = toBool(OSDShowRssi);
+	OSDShowChannel = toBool(OSDShowChannel);
+	OSDShowFrequency = toBool(OSDShowFrequency);
+	if (OSDDefaultMode != OSD::videoModes::PAL && OSDDefaultMode != OSD::videoModes::NTSC)
+		OSDDefaultMode = EepromDefaults.OSDDefaultMode;
+	if (OSDFirstLine < FIRST_LINE_MIN || OSDFirstLine > FIRST_LINE_MAX)
+		OSDFirstLine = EepromDefaults.OSDFirstLine;
+	if (OSDFirstCol > FIRST_COL_MAX)
+		OSDFirstCol = EepromDefaults.OSDFirstCol;
+#endif
+}
+
+// sign must hold at least CALLSIGN_LEN + 1 chars.
 void EepromSettings::getCallSign(char *sign) {
 	memcpy(sign, callsign, CALLSIGN_LEN);
-	sign[CALLSIGN_LEN + 1] = 0;
+	sign[CALLSIGN_LEN] = 0;
 }
 
 void EepromSettings::setCallSign(char *sign) {

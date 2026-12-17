@@ -20,8 +20,16 @@ namespace StateMachine {
             InternalState internalState = InternalState::WAIT_FOR_LOW;
             uint8_t currentSweep = 0;
 
+            // Calibration before entering, restored unless the new one is saved.
+            uint16_t oldAMin, oldAMax, oldBMin, oldBMax;
+            bool saved = false;
+            bool resultOk = false;
+
+            bool isResultOk();
+
         public:
             void onEnter();
+            void onExit();
             void onUpdate();
 
             void onInitialDraw();

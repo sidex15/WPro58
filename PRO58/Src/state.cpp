@@ -30,6 +30,7 @@ void *operator new(size_t size, void *ptr){
   return ptr;
 }
 
+// Every handler created in getStateHandler() must be listed here.
 #define MAX(a, b) (a > b ? a : b)
 #define STATE_BUFFER_SIZE \
     MAX(sizeof(ScreensaverStateHandler), \
@@ -41,9 +42,9 @@ void *operator new(size_t size, void *ptr){
 	MAX(sizeof(SettingsCallsignStateHandler), \
 	MAX(sizeof(SettingsFavouritesStateHandler), \
 	MAX(sizeof(SettingsOSDStateHandler), \
+	MAX(sizeof(SettingsOSDAdjustStateHandler), \
 	sizeof(FavouriteScreenStateHandler) \
-	)))))))))
-;
+	))))))))))
 
 namespace StateMachine {
     static void onButtonChange(Button button, Buttons::PressType pressType);
@@ -51,7 +52,7 @@ namespace StateMachine {
     static StateHandler *getStateHandler(State stateType);
 
 
-    static uint8_t stateBuffer[STATE_BUFFER_SIZE];
+    alignas(8) static uint8_t stateBuffer[STATE_BUFFER_SIZE];
     static StateHandler* currentHandler = nullptr;
     State currentState = State::BOOT;
     State lastState = currentState;

@@ -125,6 +125,12 @@ SECTIONS
     _edata = .;        /* define a global symbol at data end */
   } >RAM AT> FLASH
 
+  /* Builds that keep settings in flash (eeprom_emulated.cpp) define
+     __eeprom_emul_start; the program must end before that address. */
+  PROVIDE(__eeprom_emul_start = ORIGIN(FLASH) + LENGTH(FLASH));
+  ASSERT(LOADADDR(.data) + SIZEOF(.data) <= __eeprom_emul_start,
+         "Program overlaps the settings area in flash (EEPROM_START_ADDRESS)")
+
   
   /* Uninitialized data section */
   . = ALIGN(4);

@@ -12,6 +12,9 @@ void Ui::MenuHelper::addItem(
     const unsigned char* icon,
     const Ui::MenuHandler handler
 ) {
+    if (this->activeItems >= MENU_ITEMS_MAX)
+        return;
+
     this->menuItems[this->activeItems].text = text;
     this->menuItems[this->activeItems].icon = icon;
     this->menuItems[this->activeItems].handler = handler;

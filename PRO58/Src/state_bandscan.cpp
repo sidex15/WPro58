@@ -18,7 +18,9 @@ static Timer bandScanTimer = Timer(1000);
 void StateMachine::BandScanStateHandler::onEnter() {
     orderedChanelIndex = 0;
     lastChannelIndex = Receiver::activeChannel;
-    bandScanTimer.reset();
+    // Tune to the first channel now, otherwise its bar would show the RSSI of
+    // the channel that was active before.
+    Receiver::setChannel(Channels::getOrderedIndex(0));
 #ifdef USE_OSD
     OSD::setSyncMode(OSD::syncModes::internal);
 #endif
