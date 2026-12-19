@@ -3,6 +3,9 @@
 #include "logo.h"
 #include "settings_eeprom.h"
 #include "OSD.h"
+#include "animlogo.h"
+
+extern uint8_t buffer[];
 
 namespace Ui {
     SSD1306 display;
@@ -35,6 +38,22 @@ namespace Ui {
     	SCREEN_HEIGHT,
     	WHITE);
     	display.display();
+    }
+
+    void drawBootAnimation(){
+        display.clearDisplay();
+        for (uint8_t f = 0; f < ANIM_FRAME_COUNT; f++) {
+            const uint8_t *p = anim_data + anim_offsets[f];
+            const uint8_t *end = anim_data + anim_offsets[f + 1];
+            uint16_t i = 0;
+            while (p < end) {
+                uint8_t b = *p++;
+                if (b == 0x00) i += *p++;
+                else buffer[i++] ^= b;
+            }
+            display.display();
+            HAL_Delay(ANIM_FRAME_MS);
+        }
     }
 
     void drawGraph(

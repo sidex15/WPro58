@@ -14,6 +14,13 @@ namespace Beeper
 		HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_3);
 	}
 
+	static void playNote(uint16_t ms, float freq) {
+		Beeper::beepFreq(ms, freq);
+		while (Beeper::beeping) {
+			Beeper::update();
+		}
+	}
+
 	void welcome(){
 		Beeper::beepC(200); //welcome beeep ;)
 		while (Beeper::beeping) {
@@ -38,10 +45,21 @@ namespace Beeper
 		}
 	}
 
+	// BLHeli_S power-on + arming sequence
+	void welcomeESC() {
+		playNote(143, 838);   HAL_Delay(30);   // f1
+		playNote(144, 975);   HAL_Delay(30);   // f2
+		playNote(162, 1111);                   // f3
+		HAL_Delay(500);                        // ESC waiting for the flight controller's signal
+		playNote(430, 838);                    // arm start: f1 x3, one long low tone
+		HAL_Delay(300);                        // BLHeli waits 200 + 100 ms here
+		playNote(490, 1225);                   // arm end: f4 x3, one long high tone
+	}
+
 	// freq in Hz. Integer maths: float would pull the soft-float library.
 	void beepFreq(uint16_t time, uint16_t freq){
 		beeping = true;
-		uint32_t psc = 720000UL / freq;
+		uint32_t psc = (uint32_t)(720000.0f / freq + 0.5f) - 1;
 		TIM4->PSC = psc;
 		TIM4->CCR3 = 50;
 		beeperTimer.setDelay(time);

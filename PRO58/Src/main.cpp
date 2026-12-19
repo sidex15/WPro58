@@ -220,12 +220,14 @@ int main(void) {
 	Ui::setup(&hi2c2);
 #endif
 
-	Ui::drawLogo();
+	Ui::drawBootAnimation();
+	//HAL_Delay(1500);
+	//Ui::drawLogo();
 
 #ifdef USE_BUZZER
 	Beeper::init();
 	if (!watchdogReset)
-		Beeper::welcome();
+		Beeper::welcomeESC();
 #else
 	if (!watchdogReset)
 		HAL_Delay(1000);

@@ -8,6 +8,7 @@ namespace Beeper {
 
 	void init();
 	void welcome();
+	void welcomeESC();
 	// Beeps time ms at freq Hz (200..20000), also when UI beeps are off.
 	void beepFreq(uint16_t time, uint16_t freq);
 	void beepLow(uint16_t time);

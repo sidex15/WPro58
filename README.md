@@ -27,6 +27,7 @@ The .bin files in the `release` folder are older and do not have these changes. 
 - **Diagnostics:** live RSSI of both receivers, use of each antenna, and switch count.
 - **Dark screensaver:** switches the module's display off while the OSD keeps working.
 - **Animations** in the menus and on the OSD. They can be turned off.
+- **Boot animation and melody:** animated logo, and the start-up tones of a BLHeli_S ESC on modules with a buzzer.
 
 #### Improved
 - Automatic search scans the whole band and stops on the strongest channel of a VTX, not on a neighbouring one. It also finds weaker signals.

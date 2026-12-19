@@ -3,6 +3,7 @@
 
 #include <Adafruit_GFX_AS.h>
 #include "SSD1306_STM32.h"
+#include "animlogo.h"
 
 #define OLED_RESET -1
 
@@ -24,6 +25,7 @@ namespace Ui {
     void setup(I2C_HandleTypeDef *i2c_handle);
     void update();
 
+    void drawBootAnimation();
     void drawLogo();
 
     void drawGraph(
