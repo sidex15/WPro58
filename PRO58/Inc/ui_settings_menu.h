@@ -46,6 +46,12 @@ namespace Ui {
             uint8_t activeItems = 0;
             uint8_t selectedItem = 0;
             uint8_t menuOffset = 0;
+
+            // Animated pixel positions of the highlight bar and of the list
+            // scroll; they follow selectedItem and menuOffset.
+            int16_t barY = 0;
+            int16_t scrollY = 0;
+
             void drawTriangles();
     };
 }

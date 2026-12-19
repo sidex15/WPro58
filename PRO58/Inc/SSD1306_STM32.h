@@ -138,6 +138,10 @@ class SSD1306 : public Adafruit_GFX {
 
   void dim(bool dim);
 
+  // Switches the panel off (true) or on. While off, display() sends nothing
+  // over I2C; the OSD still gets the frames.
+  void sleep(bool sleep);
+
   void drawPixel(int16_t x, int16_t y, uint16_t color);
 
   virtual void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color);
@@ -146,6 +150,7 @@ class SSD1306 : public Adafruit_GFX {
  private:
   int8_t _i2caddr, _vccstate, sid, sclk, dc, rst, cs;
   I2C_HandleTypeDef *i2c_handler;
+  bool sleeping = false;
 
 volatile uint32_t *mosiport, *clkport, *csport, *dcport;
    uint32_t  mosipinmask, clkpinmask, cspinmask, dcpinmask;

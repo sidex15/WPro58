@@ -10,6 +10,16 @@
 #include "receiver.h"
 #include "OSD.h"
 
+// Marks the advanced settings block as saved, see EepromSettings::extMagic.
+// 0xA1: up to rssiAlarm. 0xA2: adds switchBeep and animations.
+#define EEPROM_EXT_MAGIC_V1 0xA1
+#define EEPROM_EXT_MAGIC 0xA2
+
+// Values of EepromSettings::screensaverEnabled.
+#define SCREENSAVER_OFF 0
+#define SCREENSAVER_ON 1
+#define SCREENSAVER_DARK 2      // display switched off
+
 
 struct EepromSettings {
     uint32_t magic;
@@ -56,6 +66,21 @@ struct EepromSettings {
     uint8_t OSDFirstCol;
 #endif
 
+    // Advanced settings. Added after the fields above, so settings saved by
+    // older firmware stay valid: extMagic tells whether this part was saved
+    // too, else it gets defaults. Add new fields at the end and change
+    // EEPROM_EXT_MAGIC.
+    uint8_t extMagic;
+    uint8_t divHoldTime;            // ms
+    uint16_t divHysteresis;         // 0.1 % steps
+    uint16_t divFastHysteresis;     // 0.1 % steps, 0 = off
+    uint16_t divNoiseFloor;         // 0.1 % steps, 0 = off
+    uint8_t divSyncSwitch;          // switch at VSYNC (OSD hardware)
+    uint8_t audioEnabled;
+    uint8_t rssiAlarm;              // percent, 0 = off
+    uint8_t switchBeep;             // beep on each diversity switch
+    uint8_t animations;             // menu and OSD animations
+
     void update();
 
     void load();
@@ -70,6 +95,9 @@ struct EepromSettings {
     void initDefaults();
     // Resets all values to defaults without saving.
     void setDefaults();
+    // Resets the advanced settings to defaults without saving.
+    void setAdvancedDefaults();
+    void setV2Defaults();
     // Replaces out-of-range values loaded from EEPROM with defaults.
     void validate();
     void getCallSign(char *sign);

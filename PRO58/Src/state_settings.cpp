@@ -24,6 +24,19 @@ static void resetSettingsMenuHandler(Ui::SettingsMenuItem* item);
 
 static void flipScreenMenuHandler(Ui::SettingsMenuItem* item);
 static void fsPinsModeMenuHandler(Ui::SettingsMenuItem* item);
+static void advancedMenuHandler(Ui::SettingsMenuItem* item);
+static void animationsMenuHandler(Ui::SettingsMenuItem* item);
+
+static const char* screensaverLabel() {
+	switch (EepromSettings.screensaverEnabled) {
+		case SCREENSAVER_OFF:
+			return "OFF";
+		case SCREENSAVER_DARK:
+			return "DARK";
+		default:
+			return "ON";
+	}
+}
 
 void StateMachine::SettingsStateHandler::onEnter() {
 	this->menu.reset();
@@ -47,16 +60,18 @@ void StateMachine::SettingsStateHandler::onEnter() {
 	this->menu.addItem("Buzzer", buzzerSettingMenuHandler, buzzerValue);
 #endif
 
-	const char* screensaverValue = (EepromSettings.screensaverEnabled ? "ON" : "OFF");
-	this->menu.addItem("Screensaver", screensaverSettingMenuHandler, screensaverValue);
+	this->menu.addItem("Screensaver", screensaverSettingMenuHandler, screensaverLabel());
 
 	const char* flipScreenValue = EepromSettings.screenFlip ? "FLIP" : "NORM";
 	this->menu.addItem("Flip screen", flipScreenMenuHandler, flipScreenValue);
+
+	this->menu.addItem("Animations", animationsMenuHandler, EepromSettings.animations ? "ON" : "OFF");
 
 #ifdef USE_FS_PINS
 	const char* FSPinsMode = (EepromSettings.FSPinsMode ? "FS" : "BUTTON");
 	this->menu.addItem("FS pins mode", fsPinsModeMenuHandler, FSPinsMode);
 #endif
+	this->menu.addItem("Advanced", advancedMenuHandler);
 	this->menu.addItem("Reset Settings", resetSettingsMenuHandler);
 	this->menu.addItem("Exit", exitMenuHandler);
 }
@@ -166,15 +181,26 @@ static void favouritesSettingsMenuHandler(Ui::SettingsMenuItem* item){
 	StateMachine::switchState(StateMachine::State::SETTINGS_FAVOURITES);
 }
 
+// OFF -> ON -> DARK (display off) -> OFF
 static void screensaverSettingMenuHandler(Ui::SettingsMenuItem* item){
-	if(EepromSettings.screensaverEnabled)
-			EepromSettings.screensaverEnabled = 0;
-		else
-			EepromSettings.screensaverEnabled = 1;
+	if (EepromSettings.screensaverEnabled >= SCREENSAVER_DARK)
+		EepromSettings.screensaverEnabled = SCREENSAVER_OFF;
+	else
+		EepromSettings.screensaverEnabled++;
 
 	EepromSettings.markDirty();
-	const char* value = (EepromSettings.screensaverEnabled ? "ON" : "OFF");
-	item->value = value;
+	item->value = screensaverLabel();
+}
+
+static void advancedMenuHandler(Ui::SettingsMenuItem* item){
+	StateMachine::switchState(StateMachine::State::SETTINGS_ADVANCED);
+}
+
+// Menu and OSD animations.
+static void animationsMenuHandler(Ui::SettingsMenuItem* item){
+	EepromSettings.animations = !EepromSettings.animations;
+	EepromSettings.markDirty();
+	item->value = EepromSettings.animations ? "ON" : "OFF";
 }
 
 static void flipScreenMenuHandler(Ui::SettingsMenuItem* item){
@@ -203,6 +229,9 @@ static void resetSettingsMenuHandler(Ui::SettingsMenuItem* item){
 		item->text = "Confirm: press MODE";
 	}
 	else if(resetCofirmation == 1){
+		// The receivers keep their registers through the reset below.
+		if (!EepromSettings.audioEnabled)
+			Receiver::setAudioEnabled(true);
 		EepromSettings.initDefaults();
 		EepromSettings.save();
 		HAL_Delay(500);

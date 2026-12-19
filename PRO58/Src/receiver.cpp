@@ -23,6 +23,12 @@ static volatile uint16_t adcBuffer[2 * ADC_BLOCK_LEN];
     #define NO_RECEIVER 0xFF
 #endif
 
+// RX5808 power down register (0x0A): a set bit powers a block down. This value
+// powers down the audio demodulators and keeps video working. With audio on,
+// all bits are cleared, which only ever powers blocks up.
+#define POWER_DOWN_AUDIO_OFF 0b00010000110111110011
+#define POWER_DOWN_AUDIO_ON  0
+
 namespace Receiver {
     volatile ReceiverId activeReceiver = ReceiverId::A;
     uint8_t activeChannel = 0;
@@ -54,6 +60,10 @@ namespace Receiver {
         static volatile uint32_t lastVsyncTick = 0;
         static volatile uint8_t pendingReceiver = NO_RECEIVER;
         static volatile uint32_t pendingSince = 0;
+    #endif
+
+    #ifdef USE_DIVERSITY
+        static volatile DiversityStats stats = { 0, 0, 0 };
     #endif
 
     // --- Main loop only -------------------------------------------------------
@@ -114,11 +124,34 @@ namespace Receiver {
 		HAL_GPIO_WritePin(LED_A_GPIO_Port,LED_A_Pin, ledAState ? GPIO_PIN_SET : GPIO_PIN_RESET);
 		HAL_GPIO_WritePin(LED_B_GPIO_Port,LED_B_Pin, ledBState ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
+        #ifdef USE_DIVERSITY
+            if (receiver != activeReceiver)
+                stats.switches++;
+        #endif
         activeReceiver = receiver;
     }
 
     bool isRssiStable() {
         return rssiStable;
+    }
+
+    uint8_t bestRssi() {
+        #ifdef USE_DIVERSITY
+            switch (EepromSettings.diversityMode) {
+                case DiversityMode::FORCE_A:
+                    return rssiA;
+                case DiversityMode::FORCE_B:
+                    return rssiB;
+                default:
+                    return rssiA > rssiB ? rssiA : rssiB;
+            }
+        #else
+            return rssiA;
+        #endif
+    }
+
+    void setAudioEnabled(bool enabled) {
+        ReceiverSpi::setPowerDownRegister(enabled ? POWER_DOWN_AUDIO_ON : POWER_DOWN_AUDIO_OFF);
     }
 
     // Copies the RSSI computed by the interrupt for the UI and the states.
@@ -160,7 +193,19 @@ namespace Receiver {
         EepromSettings.diversityMode = mode;
     }
 
+    void getDiversityStats(DiversityStats &copy) {
+        __disable_irq();
+        copy.blocksOnA = stats.blocksOnA;
+        copy.blocksOnB = stats.blocksOnB;
+        copy.switches = stats.switches;
+        __enable_irq();
+    }
+
 #ifdef DIVERSITY_SYNC_SWITCH
+    bool hasVsync() {
+        return HAL_GetTick() - lastVsyncTick < VSYNC_PRESENT_TIME;
+    }
+
     void onVsync() {
         lastVsyncTick = HAL_GetTick();
 
@@ -182,7 +227,7 @@ namespace Receiver {
     // Switches now, or at the next VSYNC when video sync is present.
     static void requestSwitch(ReceiverId target, uint32_t now) {
         #ifdef DIVERSITY_SYNC_SWITCH
-            if (now - lastVsyncTick < VSYNC_PRESENT_TIME) {
+            if (EepromSettings.divSyncSwitch && now - lastVsyncTick < VSYNC_PRESENT_TIME) {
                 if (pendingReceiver != static_cast<uint8_t>(target)) {
                     pendingSince = now;
                     pendingReceiver = static_cast<uint8_t>(target);
@@ -191,8 +236,9 @@ namespace Receiver {
                 if (now - pendingSince < DIVERSITY_VSYNC_TIMEOUT)
                     return;
                 // No VSYNC came in time: switch anyway.
-                pendingReceiver = NO_RECEIVER;
             }
+            // Switching now: a switch still waiting for VSYNC is not needed.
+            pendingReceiver = NO_RECEIVER;
         #else
             (void) now;
         #endif
@@ -235,22 +281,28 @@ namespace Receiver {
         int16_t otherLevel = active == ReceiverId::A ? levelB : levelA;
         int16_t margin = otherLevel - activeLevel;
 
+        // Tuning values from the advanced settings, see settings.h.
+        const int16_t noiseFloor = EepromSettings.divNoiseFloor;
+        const int16_t fastMargin = EepromSettings.divFastHysteresis;  // 0 = off
+        const int16_t switchMargin = EepromSettings.divHysteresis;
+        const uint8_t holdTime = EepromSettings.divHoldTime;
+
         // Both receivers see only noise: switching would not help.
-        if (activeLevel < DIVERSITY_NOISE_FLOOR && otherLevel < DIVERSITY_NOISE_FLOOR) {
+        if (activeLevel < noiseFloor && otherLevel < noiseFloor) {
             holding = false;
             cancelSwitch();
             return;
         }
 
         // The active receiver is fading fast: switch at once.
-        if (margin >= DIVERSITY_FAST_HYSTERESIS) {
+        if (fastMargin && margin >= fastMargin) {
             holding = false;
             cancelSwitch();
             setActiveReceiver(other);
             return;
         }
 
-        if (margin < DIVERSITY_HYSTERESIS) {
+        if (margin < switchMargin) {
             holding = false;
             cancelSwitch();
             return;
@@ -260,7 +312,8 @@ namespace Receiver {
         if (!holding) {
             holding = true;
             holdStart = now;
-        } else if (now - holdStart >= DIVERSITY_HYSTERESIS_PERIOD) {
+        }
+        if (now - holdStart >= holdTime) {
             requestSwitch(other, now);
         }
     }
@@ -312,6 +365,11 @@ namespace Receiver {
         #ifdef USE_DIVERSITY
             levelB = toLevel(filteredB, EepromSettings.rssiBMin, EepromSettings.rssiBMax);
             updateDiversity(HAL_GetTick());
+
+            if (activeReceiver == ReceiverId::A)
+                stats.blocksOnA++;
+            else
+                stats.blocksOnB++;
         #endif
     }
 
@@ -323,9 +381,10 @@ namespace Receiver {
             setActiveReceiver(ReceiverId::A);
         #endif
 
-        #ifdef DISABLE_AUDIO
-            ReceiverSpi::setPowerDownRegister(0b00010000110111110011);
-        #endif
+        // The receivers power up with audio on, so the register is only
+        // written when audio is off.
+        if (!EepromSettings.audioEnabled)
+            setAudioEnabled(false);
 
         tuneTick = HAL_GetTick();
 

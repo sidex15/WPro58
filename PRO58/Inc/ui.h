@@ -45,6 +45,13 @@ namespace Ui {
     void needUpdate();
     void needDisplay();
     void needFullRedraw();
+
+    // Animations (Settings > Animations). Moves an animated position one
+    // frame closer to target: half the way, at least 2 pixels, so it eases
+    // out in a few frames. Returns target at once when animations are off.
+    // A draw function that is not at its target yet calls needUpdate() to
+    // get the next frame.
+    int16_t approach(int16_t current, int16_t target);
 }
 
 #endif // file_defined

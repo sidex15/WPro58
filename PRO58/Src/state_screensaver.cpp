@@ -20,6 +20,15 @@ void StateMachine::ScreensaverStateHandler::onEnter() {
 #ifdef USE_OSD
     OSD::setSyncMode(OSD::syncModes::external);
 #endif
+
+    // Dark: the OLED is not visible in goggles anyway. Switching it off
+    // also stops the I2C traffic to it.
+    if (EepromSettings.screensaverEnabled == SCREENSAVER_DARK)
+        Ui::display.sleep(true);
+}
+
+void StateMachine::ScreensaverStateHandler::onExit() {
+    Ui::display.sleep(false);
 }
 
 void StateMachine::ScreensaverStateHandler::onUpdate() {

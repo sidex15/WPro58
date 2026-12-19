@@ -17,8 +17,13 @@ namespace StateMachine {
             void onButtonChange(Button button, Buttons::PressType pressType);
 
         private:
-            void drawMenuEntry();
+            void drawMenuEntry(const Ui::MenuItem *item, int16_t x);
             Ui::MenuHelper menu;
+
+            // Slide animation between items: the current item is drawn
+            // slideX pixels off its place, the previous one next to it.
+            int16_t slideX = 0;
+            const Ui::MenuItem *previousItem = nullptr;
     };
 }
 

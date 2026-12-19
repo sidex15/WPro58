@@ -88,7 +88,7 @@ void StateMenuHelper::draw() {
 
     if (MENU_X != MENU_TARGET_X) {
         this->slideX -= 4;
-        if (this->slideX < 0)
+        if (this->slideX < 0 || !EepromSettings.animations)
             this->slideX = 0;
     }
 

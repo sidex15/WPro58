@@ -1,3 +1,4 @@
+#pragma once
 
 #include <timer.h>
 
@@ -7,6 +8,8 @@ namespace Beeper {
 
 	void init();
 	void welcome();
+	// Beeps time ms at freq Hz (200..20000), also when UI beeps are off.
+	void beepFreq(uint16_t time, uint16_t freq);
 	void beepLow(uint16_t time);
 	void beepHigh(uint16_t time);
 	void beepC(uint16_t time);

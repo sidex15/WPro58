@@ -128,4 +128,21 @@ namespace Ui {
     void needFullRedraw() {
         shouldFullRedraw = true;
     }
+
+    #define ANIM_MIN_STEP 2
+
+    int16_t approach(int16_t current, int16_t target) {
+        if (!EepromSettings.animations)
+            return target;
+
+        int16_t step = (target - current) / 2;
+        if (step > -ANIM_MIN_STEP && step < ANIM_MIN_STEP)
+            step = target > current ? ANIM_MIN_STEP : -ANIM_MIN_STEP;
+
+        const int16_t next = current + step;
+        // Do not overshoot.
+        if ((step > 0 && next > target) || (step < 0 && next < target) || current == target)
+            return target;
+        return next;
+    }
 }

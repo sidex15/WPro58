@@ -70,22 +70,6 @@ void SearchStateHandler::onUpdate() {
     Ui::needUpdate();
 }
 
-// RSSI of the receiver(s) the diversity mode allows.
-static uint8_t seekRssi() {
-#ifdef USE_DIVERSITY
-	switch (EepromSettings.diversityMode) {
-		case Receiver::DiversityMode::FORCE_A:
-			return Receiver::rssiA;
-		case Receiver::DiversityMode::FORCE_B:
-			return Receiver::rssiB;
-		default:
-			return Receiver::rssiA > Receiver::rssiB ? Receiver::rssiA : Receiver::rssiB;
-	}
-#else
-	return Receiver::rssiA;
-#endif
-}
-
 static inline uint16_t frequencyAt(uint8_t position) {
 	return Channels::getFrequency(Channels::getOrderedIndex(position));
 }
@@ -124,7 +108,7 @@ void SearchStateHandler::onUpdateAuto() {
 	if (!scanning || !Receiver::isRssiStable())
 		return;
 
-	sweepRssi[scanPosition(scanCount)] = seekRssi();
+	sweepRssi[scanPosition(scanCount)] = Receiver::bestRssi();
 	scanCount++;
 
 	if (scanCount < CHANNELS_SIZE)

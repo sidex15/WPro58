@@ -12,6 +12,9 @@
 #include "state_settings_favourites.h"
 #include "state_settings_OSD.h"
 #include "state_settings_OSD_adjust.h"
+#include "state_settings_advanced.h"
+#include "state_diagnostics.h"
+#include "state_finder.h"
 #include "state_favourite_screen.h"
 
 #include "ui.h"
@@ -43,8 +46,11 @@ void *operator new(size_t size, void *ptr){
 	MAX(sizeof(SettingsFavouritesStateHandler), \
 	MAX(sizeof(SettingsOSDStateHandler), \
 	MAX(sizeof(SettingsOSDAdjustStateHandler), \
+	MAX(sizeof(SettingsAdvancedStateHandler), \
+	MAX(sizeof(DiagnosticsStateHandler), \
+	MAX(sizeof(FinderStateHandler), \
 	sizeof(FavouriteScreenStateHandler) \
-	))))))))))
+	)))))))))))))
 
 namespace StateMachine {
     static void onButtonChange(Button button, Buttons::PressType pressType);
@@ -77,13 +83,16 @@ namespace StateMachine {
                 && Ui::shouldDrawUpdate
                 && drawTimer.hasTicked()
             ) {
+                // Cleared before drawing, so an animation can ask for its
+                // next frame from the draw functions.
+                Ui::shouldDrawUpdate = false;
+
                 if (Ui::shouldFullRedraw) {
                     currentHandler->onInitialDraw();
                     Ui::shouldFullRedraw = false;
                 }
 
                 currentHandler->onUpdateDraw();
-                Ui::shouldDrawUpdate = false;
                 drawTimer.reset();
             }
         }
@@ -120,6 +129,9 @@ namespace StateMachine {
             STATE_FACTORY(State::SETTINGS_RSSI, SettingsRssiStateHandler);
             STATE_FACTORY(State::SETTINGS_CALLSIGN, SettingsCallsignStateHandler);
             STATE_FACTORY(State::SETTINGS_FAVOURITES, SettingsFavouritesStateHandler);
+            STATE_FACTORY(State::SETTINGS_ADVANCED, SettingsAdvancedStateHandler);
+            STATE_FACTORY(State::DIAGNOSTICS, DiagnosticsStateHandler);
+            STATE_FACTORY(State::FINDER, FinderStateHandler);
 #ifdef USE_OSD
             STATE_FACTORY(State::SETTINGS_OSD, SettingsOSDStateHandler);
             STATE_FACTORY(State::SETTINGS_OSD_ADJUST, SettingsOSDAdjustStateHandler);

@@ -10,6 +10,8 @@ void Ui::SettingsMenuHelper::reset() {
     this->activeItems = 0;
     this->selectedItem = 0;
     this->menuOffset = 0;
+    this->barY = 0;
+    this->scrollY = 0;
 }
 
 void Ui::SettingsMenuHelper::addItem(
@@ -47,8 +49,10 @@ uint8_t Ui::SettingsMenuHelper::getSelectedItemIndex(){
 	return this->selectedItem;
 }
 
+// Set directly (not by the user): no animation.
 void Ui::SettingsMenuHelper::setSelectedItemIndex(uint8_t index){
 	this->selectedItem = index;
+	this->barY = index * ITEM_HEIGHT;
 }
 
 
@@ -58,6 +62,7 @@ uint8_t Ui::SettingsMenuHelper::getMenuOffset(){
 
 void Ui::SettingsMenuHelper::setMenuOffset(uint8_t offset){
 	this->menuOffset = offset;
+	this->scrollY = offset * ITEM_HEIGHT;
 }
 
 uint8_t Ui::SettingsMenuHelper::getItemCount(){
@@ -79,32 +84,41 @@ Ui::SettingsMenuItem* Ui::SettingsMenuHelper::getItem(uint8_t index) {
 }
 
 void Ui::SettingsMenuHelper::drawMenu() {
-    const uint8_t currentMenuIndex = this->getSelectedItemIndex();
+    // The highlight bar slides to the selected item and the list scrolls
+    // smoothly; without animations both jump.
+    this->barY = Ui::approach(this->barY, this->selectedItem * ITEM_HEIGHT);
+    this->scrollY = Ui::approach(this->scrollY, this->menuOffset * ITEM_HEIGHT);
 
     Ui::clear();
     Ui::display.setTextSize(1);
+    Ui::display.setTextColor(WHITE);
 
-    for(uint8_t i = 0; i < MAX_ITEMS_PER_SCREEN; ++i){
-        const Ui::SettingsMenuItem* item = this->getItem(i + this->getMenuOffset());
-        const uint8_t charLen = strlen((item->text));
+    // Items at least partly on screen; menus can be shorter than a screen.
+    const uint8_t first = this->scrollY / ITEM_HEIGHT;
+    for (uint8_t index = first;
+            index < this->activeItems && index <= first + MAX_ITEMS_PER_SCREEN;
+            ++index) {
+        const Ui::SettingsMenuItem* item = &this->menuItems[index];
+        const int16_t y = index * ITEM_HEIGHT - this->scrollY + ((ITEM_HEIGHT - CHAR_HEIGHT) / 2);
 
-        if(i + this->getMenuOffset() == currentMenuIndex){
-            Ui::display.fillRect(0,i*ITEM_HEIGHT,SCREEN_WIDTH-6,ITEM_HEIGHT,WHITE);
-            Ui::display.setTextColor(BLACK);
-        } else {
-            Ui::display.setTextColor(WHITE);
-        }
-
-        Ui::display.setCursor(2, i * ITEM_HEIGHT + ((ITEM_HEIGHT - CHAR_HEIGHT) / 2));
+        Ui::display.setCursor(2, y);
         Ui::display.print(item->text);
 
         if(item->value != nullptr){
-            Ui::display.setCursor(SCREEN_WIDTH - (CHAR_WIDTH * strlen(item->value)) - 10, i * ITEM_HEIGHT + ((ITEM_HEIGHT - CHAR_HEIGHT) / 2));
+            Ui::display.setCursor(SCREEN_WIDTH - (CHAR_WIDTH * strlen(item->value)) - 10, y);
             Ui::display.print(item->value);
         }
     }
 
+    // Inverts what it covers: text under the bar turns black, also while
+    // the bar is between two items.
+    Ui::display.fillRect(0, this->barY - this->scrollY, SCREEN_WIDTH - 6, ITEM_HEIGHT, INVERSE);
+
     drawTriangles();
+
+    if (this->barY != this->selectedItem * ITEM_HEIGHT
+            || this->scrollY != this->menuOffset * ITEM_HEIGHT)
+        Ui::needUpdate();
 }
 
 void Ui::SettingsMenuHelper::drawTriangles() {

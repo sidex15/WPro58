@@ -429,6 +429,15 @@ void SSD1306::dim(bool dim) {
   ssd1306_command(contrast);
 }
 
+void SSD1306::sleep(bool sleep) {
+  if (sleep == sleeping)
+    return;
+
+  // Waits for a frame still being sent.
+  ssd1306_command(sleep ? SSD1306_DISPLAYOFF : SSD1306_DISPLAYON);
+  sleeping = sleep;
+}
+
 
 //WARNING: Why is this here?? It's not refrenced anywhere.
 void SSD1306::ssd1306_data(uint8_t c) {
@@ -446,6 +455,13 @@ void SSD1306::ssd1306_data(uint8_t c) {
 // still being sent: the caller tries again later.
 bool SSD1306::display(void) {
     static uint32_t transferStart = 0;
+
+    if (sleeping) {
+#ifdef USE_OSD
+        OSD::copyBuffer();
+#endif
+        return true;
+    }
 
     if (HAL_I2C_GetState(i2c_handler) != HAL_I2C_STATE_READY) {
         if (HAL_GetTick() - transferStart <= I2C_FRAME_TIMEOUT_MS)

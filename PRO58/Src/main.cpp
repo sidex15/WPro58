@@ -54,6 +54,7 @@
 #include "buttons.h"
 #include "state.h"
 #include "ui.h"
+#include "rssi_alarm.h"
 
 #include "DWT_Delay.h"
 #include "i2c_reset.h"
@@ -108,6 +109,30 @@ static void startWatchdog() {
 static inline void feedWatchdog() {
 	IWDG->KR = 0xAAAA;
 }
+
+#if defined(USE_BUZZER) && defined(USE_DIVERSITY)
+// Advanced setting "Switch beep": a short click on each diversity switch, low
+// for A and high for B. The switch happens in the ADC interrupt; the beep is
+// started here so the beeper is only used from the main loop.
+#define SWITCH_BEEP_TIME 15
+#define SWITCH_BEEP_FREQ_A 1200
+#define SWITCH_BEEP_FREQ_B 2400
+
+static void beepOnDiversitySwitch() {
+	static uint32_t lastSwitches = 0;
+
+	Receiver::DiversityStats stats;
+	Receiver::getDiversityStats(stats);
+	if (stats.switches == lastSwitches)
+		return;
+	lastSwitches = stats.switches;
+
+	if (EepromSettings.switchBeep)
+		Beeper::beepFreq(SWITCH_BEEP_TIME,
+				Receiver::activeReceiver == Receiver::ReceiverId::A ?
+						SWITCH_BEEP_FREQ_A : SWITCH_BEEP_FREQ_B);
+}
+#endif
 
 /* USER CODE END 0 */
 
@@ -228,6 +253,9 @@ int main(void) {
 		feedWatchdog();
 #ifdef USE_BUZZER
 		Beeper::update();
+#ifdef USE_DIVERSITY
+		beepOnDiversitySwitch();
+#endif
 #endif
 		Receiver::update();
 		Buttons::update();
@@ -238,6 +266,9 @@ int main(void) {
 		}
 #endif
 		StateMachine::update();
+#ifdef USE_RSSI_ALARM
+		RssiAlarm::update();
+#endif
 		Ui::update();
 		EepromSettings.update();
 #ifdef USE_OSD

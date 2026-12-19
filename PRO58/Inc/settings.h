@@ -7,6 +7,8 @@
 #ifdef USE_DIVERSITY
     // Diversity runs in the ADC interrupt, about every 0.7 ms. RSSI values
     // used below are in 0.1 % steps (0..1000) of the calibrated range.
+    // The first four values are defaults: they can be changed in
+    // Settings > Advanced.
 
     // RSSI strength should be greater than the value below over the other
     // receiver before we switch. This prevents flicker when RSSI values are
@@ -19,10 +21,11 @@
 
     // When the other receiver is better by this much, the active one is
     // fading fast: switch at once, without waiting for the period above.
+    // 0 turns this off.
     #define DIVERSITY_FAST_HYSTERESIS 150 // 15.0 %
 
     // When both receivers are below this, they only see noise: switching
-    // would add glitches without improving the picture.
+    // would add glitches without improving the picture. 0 turns this off.
     #define DIVERSITY_NOISE_FLOOR 50 // 5.0 %
 
     // Hardware with a sync separator (OSD) delays a normal switch to the next
@@ -30,6 +33,29 @@
     // VSYNC comes within this time (ms), the switch is done anyway.
     #define DIVERSITY_VSYNC_TIMEOUT 25
 #endif
+
+// === Low RSSI alarm ==========================================================
+
+// The alarm (Settings > Advanced) sounds and shows on the OSD when the RSSI
+// stays below its threshold for this long (ms). It only arms after the RSSI
+// was RSSI_ALARM_ARM_MARGIN (percent) above the threshold on the current
+// channel, so an empty channel does not sound it. A button press silences it
+// until the RSSI is good again.
+#define RSSI_ALARM_DELAY 500
+#define RSSI_ALARM_ARM_MARGIN 10
+#define RSSI_ALARM_BEEP_PERIOD 600
+#define RSSI_ALARM_BEEP_TIME 150
+#define RSSI_ALARM_BEEP_FREQ 2000
+
+// === Finder ==================================================================
+
+// The finder beeps faster and higher the stronger the RSSI: from one beep per
+// FINDER_SLOW_PERIOD ms at 0 % to one per FINDER_FAST_PERIOD ms at 100 %.
+#define FINDER_SLOW_PERIOD 1000
+#define FINDER_FAST_PERIOD 60
+#define FINDER_BEEP_TIME 25
+#define FINDER_LOW_FREQ 600
+#define FINDER_HIGH_FREQ 3000
 
 // === RSSI ====================================================================
 

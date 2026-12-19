@@ -806,6 +806,8 @@ namespace OSD {
         return s;
     }
 
+    static void printFrequency();
+
     void update() {
         static uint32_t lastTick=0;
 
@@ -854,12 +856,45 @@ namespace OSD {
             }
 
             if(EepromSettings.OSDShowFrequency) {
-                printNumber(7,0,Channels::getFrequency(Receiver::activeChannel),10);
+                printFrequency();
             } else {
                 print(7,0,"    ");
             }
 
         }
+    }
+
+    // The frequency is at FREQ_X of the top row. With animations on, a new
+    // frequency slides in from the right edge, easing out over about 0.4 s
+    // (one step per update, every 100 ms).
+    #define FREQ_X 7
+    #define FREQ_SLIDE_START (OSD_COLUMNS - 4)
+
+    static void printFrequency() {
+        static uint8_t shownChannel = 0xFF;
+        static uint8_t x = FREQ_X;
+        static bool sliding = false;
+
+        if (Receiver::activeChannel != shownChannel) {
+            shownChannel = Receiver::activeChannel;
+            if (EepromSettings.animations) {
+                x = FREQ_SLIDE_START;
+                sliding = true;
+            }
+        }
+
+        if (!sliding) {
+            printNumber(FREQ_X, 0, Channels::getFrequency(shownChannel), 10);
+            return;
+        }
+
+        // Clear up to the right edge, also the last step's leftovers.
+        print(FREQ_X, 0, "           ");
+        printNumber(x, 0, Channels::getFrequency(shownChannel), 10);
+        if (x == FREQ_X)
+            sliding = false;
+        else
+            x -= (x - FREQ_X + 1) / 2;
     }
 
 }

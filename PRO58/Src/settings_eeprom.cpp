@@ -126,6 +126,33 @@ void EepromSettings::setDefaults() {
 	memcpy(callsign, sign, CALLSIGN_LEN);
 
 	memcpy(favouriteChannels, EepromDefaults.favouriteChannels, 8);
+
+	setAdvancedDefaults();
+}
+
+void EepromSettings::setAdvancedDefaults() {
+	extMagic = EEPROM_EXT_MAGIC;
+#ifdef USE_DIVERSITY
+	divHysteresis = DIVERSITY_HYSTERESIS;
+	divHoldTime = DIVERSITY_HYSTERESIS_PERIOD;
+	divFastHysteresis = DIVERSITY_FAST_HYSTERESIS;
+	divNoiseFloor = DIVERSITY_NOISE_FLOOR;
+#else
+	divHysteresis = 0;
+	divHoldTime = 0;
+	divFastHysteresis = 0;
+	divNoiseFloor = 0;
+#endif
+	divSyncSwitch = true;
+	audioEnabled = true;
+	rssiAlarm = 0;
+	setV2Defaults();
+}
+
+// Fields added with EEPROM_EXT_MAGIC 0xA2.
+void EepromSettings::setV2Defaults() {
+	switchBeep = false;
+	animations = true;
 }
 
 static inline uint8_t toBool(uint8_t value) {
@@ -141,7 +168,8 @@ void EepromSettings::validate() {
 		startChannel = EepromDefaults.startChannel;
 
 	beepEnabled = toBool(beepEnabled);
-	screensaverEnabled = toBool(screensaverEnabled);
+	if (screensaverEnabled > SCREENSAVER_DARK)
+		screensaverEnabled = SCREENSAVER_ON;
 	screenFlip = toBool(screenFlip);
 	FSPinsMode = toBool(FSPinsMode);
 	searchManual = toBool(searchManual);
@@ -185,6 +213,33 @@ void EepromSettings::validate() {
 	if (OSDFirstCol > FIRST_COL_MAX)
 		OSDFirstCol = EepromDefaults.OSDFirstCol;
 #endif
+
+	if (extMagic == EEPROM_EXT_MAGIC_V1) {
+		// Saved before switchBeep and animations existed: keep the rest.
+		extMagic = EEPROM_EXT_MAGIC;
+		setV2Defaults();
+	} else if (extMagic != EEPROM_EXT_MAGIC) {
+		// Saved by firmware without the advanced settings.
+		setAdvancedDefaults();
+		return;
+	}
+
+#ifdef USE_DIVERSITY
+	if (divHysteresis < 10 || divHysteresis > 300)
+		divHysteresis = DIVERSITY_HYSTERESIS;
+	if (divHoldTime > 200)
+		divHoldTime = DIVERSITY_HYSTERESIS_PERIOD;
+	if (divFastHysteresis > 1000)
+		divFastHysteresis = DIVERSITY_FAST_HYSTERESIS;
+	if (divNoiseFloor > 500)
+		divNoiseFloor = DIVERSITY_NOISE_FLOOR;
+#endif
+	divSyncSwitch = toBool(divSyncSwitch);
+	audioEnabled = toBool(audioEnabled);
+	if (rssiAlarm > 90)
+		rssiAlarm = 0;
+	switchBeep = toBool(switchBeep);
+	animations = toBool(animations);
 }
 
 // sign must hold at least CALLSIGN_LEN + 1 chars.

@@ -16,6 +16,7 @@ namespace StateMachine {
 
         public:
             void onEnter();
+            void onExit();
             void onUpdate();
 
             void onInitialDraw();

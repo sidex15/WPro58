@@ -57,11 +57,31 @@ namespace Receiver {
     void setBandChannel(uint8_t channel, bool store = false);
     #ifdef USE_DIVERSITY
         void setDiversityMode(DiversityMode mode);
+
+        // Counters for the diagnostics screen, kept by the ADC interrupt.
+        struct DiversityStats {
+            uint32_t blocksOnA;     // RSSI blocks (about 0.7 ms each) on A
+            uint32_t blocksOnB;     // and on B
+            uint32_t switches;      // receiver switches
+        };
+        void getDiversityStats(DiversityStats &stats);
     #endif
+
+    #ifdef DIVERSITY_SYNC_SWITCH
+        // True if a VSYNC came in the last VSYNC_PRESENT_TIME ms.
+        bool hasVsync();
+    #endif
+
+    // Powers the audio parts of both receivers up or down.
+    void setAudioEnabled(bool enabled);
 
     // True when the RSSI values copied by the last update() were measured
     // after the receivers settled on the current channel.
     bool isRssiStable();
+
+    // RSSI used for search and alarms: the better receiver in AUTO diversity
+    // mode, else the forced one.
+    uint8_t bestRssi();
 
     void setup(ADC_HandleTypeDef *adc_handle);
     void update();

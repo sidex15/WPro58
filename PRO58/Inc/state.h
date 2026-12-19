@@ -7,7 +7,7 @@
 
 
 namespace StateMachine {
-    #define STATE_COUNT 11
+    #define STATE_COUNT 15
     enum class State : uint8_t {
         BOOT,
         SEARCH,
@@ -20,7 +20,10 @@ namespace StateMachine {
 		SETTINGS_CALLSIGN,
 		SETTINGS_FAVOURITES,
 		SETTINGS_OSD,
-		SETTINGS_OSD_ADJUST
+		SETTINGS_OSD_ADJUST,
+		SETTINGS_ADVANCED,
+		DIAGNOSTICS,
+		FINDER
     };
 
     class StateHandler {

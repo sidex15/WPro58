@@ -20,49 +20,43 @@ static void drawTriangles();
 
 
 void StateMachine::MenuStateHandler::onInitialDraw() {
-    Ui::clear();
-
-    drawMenuEntry();
-    drawTriangles();
-
-    Ui::needDisplay();
+    this->onUpdateDraw();
 }
 
 void StateMachine::MenuStateHandler::onUpdateDraw() {
-    Ui::clearRect(
-        0,
-        SCREEN_HEIGHT - (CHAR_HEIGHT + 2) * 2,
-        SCREEN_WIDTH,
-        (CHAR_HEIGHT + 2) * 2
-    );
+    this->slideX = Ui::approach(this->slideX, 0);
 
-    drawMenuEntry();
+    Ui::clear();
+
+    // While sliding, the previous item leaves on the other side.
+    if (this->slideX != 0 && this->previousItem != nullptr) {
+        drawMenuEntry(this->previousItem,
+                this->slideX > 0 ? this->slideX - SCREEN_WIDTH : this->slideX + SCREEN_WIDTH);
+    }
+    drawMenuEntry(this->menu.getCurrentItem(), this->slideX);
+    drawTriangles();
+
     Ui::needDisplay();
+    if (this->slideX != 0)
+        Ui::needUpdate();
 }
 
 
-void StateMachine::MenuStateHandler::drawMenuEntry() {
-    const Ui::MenuItem* item = this->menu.getCurrentItem();
+// Draws item with its icon and text moved x pixels to the right.
+void StateMachine::MenuStateHandler::drawMenuEntry(const Ui::MenuItem *item, int16_t x) {
     const uint8_t charLen = strlen((item->text));
 
     Ui::display.setTextSize(2);
     Ui::display.setTextColor(WHITE);
     Ui::display.setCursor(
-        SCREEN_WIDTH_MID - (charLen * ((CHAR_WIDTH + 1) * 2)) / 2,
+        x + SCREEN_WIDTH_MID - (charLen * ((CHAR_WIDTH + 1) * 2)) / 2,
         TEXT_Y
     );
     Ui::display.print((item->text));
 
     if (item->icon) {
-        Ui::clearRect(
-            GRAPHIC_X,
-            GRAPHIC_Y,
-            GRAPHIC_SIZE,
-            GRAPHIC_SIZE
-        );
-
         Ui::display.drawBitmap(
-            GRAPHIC_X,
+            x + GRAPHIC_X,
             GRAPHIC_Y,
             item->icon,
             GRAPHIC_SIZE,
